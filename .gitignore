@@ -1,0 +1,26 @@
+# Environment & Secrets
+.env
+.env.local
+*.env
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds & Binaries
+target/
+dist/
+build/
+*.jar
+
+# IDE & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Maven
+.mvn/timing.properties
