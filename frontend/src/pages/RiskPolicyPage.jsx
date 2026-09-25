@@ -1,36 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import TopHeader from '../components/TopHeader';
-import DataPanel from '../components/DataPanel';
+import DataTable from '../components/common/DataTable';
 import ConstraintModal from '../components/ConstraintModal';
-import {
-  getConstraints,
-  createConstraint,
-  updateConstraint,
-  deleteConstraint,
-} from '../services/constraintService';
+import { useTreasury } from '../context/TreasuryContext';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 
 export default function RiskPolicyPage() {
-  const [constraints, setConstraints] = useState([]);
+  const { constraints, addConstraint, editConstraint, removeConstraint, refreshAll } = useTreasury();
   const [showModal, setShowModal] = useState(false);
   const [selectedConstraint, setSelectedConstraint] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchConstraints = async () => {
-    try {
-      setLoading(true);
-      const res = await getConstraints();
-      setConstraints(res.constraints || []);
-    } catch (err) {
-      console.error('Failed to load constraints:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchConstraints();
-  }, []);
 
   const handleAdd = () => {
     setSelectedConstraint(null);
@@ -45,8 +23,7 @@ export default function RiskPolicyPage() {
   const handleDelete = async (code) => {
     if (!window.confirm(`Are you sure you want to delete constraint ${code}?`)) return;
     try {
-      await deleteConstraint(code);
-      fetchConstraints();
+      await removeConstraint(code);
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to delete constraint');
     }
@@ -55,87 +32,104 @@ export default function RiskPolicyPage() {
   const handleSave = async (formData, isEditing) => {
     try {
       if (isEditing) {
-        await updateConstraint(formData.code, formData);
+        await editConstraint(formData.code, formData);
       } else {
-        await createConstraint(formData);
+        await addConstraint(formData);
       }
       setShowModal(false);
-      fetchConstraints();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to save constraint');
     }
   };
 
+  const columns = [
+    {
+      key: 'code',
+      title: 'Rule Code',
+      sortable: true,
+      render: (row) => <b>{row.code}</b>,
+    },
+    {
+      key: 'name',
+      title: 'Policy Name',
+      sortable: true,
+    },
+    {
+      key: 'type',
+      title: 'Category',
+      sortable: true,
+      render: (row) => <span className="muted">{row.type}</span>,
+    },
+    {
+      key: 'rule',
+      title: 'Rule Formula',
+      sortable: false,
+      render: (row) => <code>{row.variable} {row.operator}</code>,
+    },
+    {
+      key: 'limit',
+      title: 'Policy Limit',
+      sortable: true,
+      align: 'right',
+      render: (row) => <b>{row.limit} {row.unit || ''}</b>,
+    },
+    {
+      key: 'severity',
+      title: 'Severity Level',
+      sortable: true,
+      align: 'center',
+      render: (row) => {
+        const isHigh = row.severity === 'CRITICAL' || row.severity === 'HIGH';
+        const isMed = row.severity === 'MEDIUM';
+        return (
+          <span className={`pill ${isHigh ? 'deficit' : isMed ? 'warning' : 'safe'}`}>
+            {row.severity}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      title: 'Actions',
+      sortable: false,
+      align: 'center',
+      render: (row) => (
+        <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+          <button className="secondary" onClick={() => handleEdit(row)} style={{ padding: '4px 8px' }}>
+            <Edit2 size={12} />
+          </button>
+          <button className="danger" onClick={() => handleDelete(row.code)} style={{ padding: '4px 8px' }}>
+            <Trash2 size={12} />
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
-      <TopHeader title="Risk & Policy Management" onRefresh={fetchConstraints} />
+      <TopHeader title="Risk & Policy Management" subtitle="Regulatory Policy Limits & Governance Rules" onRefresh={refreshAll} />
 
-      <DataPanel
-        title="Policy Constraints CRUD"
-        subtitle="MongoDB-backed regulatory & risk rules"
-        action={
+      {showModal && (
+        <ConstraintModal
+          constraint={selectedConstraint}
+          onSave={handleSave}
+          onCancel={() => setShowModal(false)}
+        />
+      )}
+
+      <DataTable
+        columns={columns}
+        data={constraints}
+        defaultPageSize={5}
+        searchPlaceholder="Search constraint rules..."
+        actionButton={
           <button onClick={handleAdd}>
             <Plus size={14} />
-            <span>Add Constraint</span>
+            <span>Add Policy Rule</span>
           </button>
         }
-      >
-        {showModal && (
-          <ConstraintModal
-            constraint={selectedConstraint}
-            onSave={handleSave}
-            onCancel={() => setShowModal(false)}
-          />
-        )}
-
-        <table style={{ marginTop: '16px' }}>
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Rule</th>
-              <th>Limit</th>
-              <th>Severity</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {constraints.map((c) => (
-              <tr key={c.code}>
-                <td><b>{c.code}</b></td>
-                <td>{c.name}</td>
-                <td><span className="muted">{c.type}</span></td>
-                <td><code>{c.variable} {c.operator}</code></td>
-                <td>{c.limit} {c.unit || ''}</td>
-                <td>
-                  <span
-                    className={`pill ${
-                      c.severity === 'CRITICAL' || c.severity === 'HIGH'
-                        ? 'deficit'
-                        : c.severity === 'MEDIUM'
-                        ? 'warning'
-                        : 'safe'
-                    }`}
-                  >
-                    {c.severity}
-                  </span>
-                </td>
-                <td>
-                  <div className="actions">
-                    <button className="secondary" onClick={() => handleEdit(c)} style={{ padding: '4px 8px' }}>
-                      <Edit2 size={12} />
-                    </button>
-                    <button className="danger" onClick={() => handleDelete(c.code)} style={{ padding: '4px 8px' }}>
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </DataPanel>
+      />
     </div>
   );
 }

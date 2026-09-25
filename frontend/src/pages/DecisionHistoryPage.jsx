@@ -1,65 +1,62 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import TopHeader from '../components/TopHeader';
-import DataPanel from '../components/DataPanel';
-import { getDecisionHistory } from '../services/decisionHistoryService';
+import DataTable from '../components/common/DataTable';
+import { useTreasury } from '../context/TreasuryContext';
 import { formatMoney } from '../utils/formatters';
 
 export default function DecisionHistoryPage() {
-  const [history, setHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { decisionHistory, refreshAll } = useTreasury();
 
-  const fetchHistory = async () => {
-    try {
-      setLoading(true);
-      const res = await getDecisionHistory();
-      setHistory(res.history || []);
-    } catch (err) {
-      console.error('Failed to fetch decision history:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchHistory();
-  }, []);
+  const columns = [
+    {
+      key: 'timestamp',
+      title: 'Execution Timestamp',
+      sortable: true,
+      render: (row) => <b>{row.timestamp}</b>,
+    },
+    {
+      key: 'mode',
+      title: 'Solver Engine Mode',
+      sortable: true,
+      render: (row) => (
+        <span className="pill info" style={{ fontSize: '11px' }}>
+          {row.mode || 'STANDARD_OPTIMIZATION'}
+        </span>
+      ),
+    },
+    {
+      key: 'transfersCount',
+      title: 'Inter-Branch Transfers',
+      sortable: true,
+      align: 'center',
+      render: (row) => row.transfersCount || 0,
+    },
+    {
+      key: 'totalTransferCost',
+      title: 'Total Transfer Cost',
+      sortable: true,
+      align: 'right',
+      render: (row) => <b>{formatMoney(row.totalTransferCost)}</b>,
+    },
+    {
+      key: 'scenarioDescription',
+      title: 'Execution Context / Scenario',
+      sortable: false,
+      render: (row) => <span className="muted">{row.scenarioDescription || 'Standard Rebalancing'}</span>,
+    },
+  ];
 
   return (
     <div>
-      <TopHeader title="Decision History" onRefresh={fetchHistory} />
+      <TopHeader title="Decision History" subtitle="Audit Trail of Rebalancing & Optimization Runs" onRefresh={refreshAll} />
 
-      <DataPanel title="Optimization Run History" subtitle="Persisted in MongoDB / Backend memory">
-        <table>
-          <thead>
-            <tr>
-              <th>Timestamp</th>
-              <th>Mode</th>
-              <th>Transfers</th>
-              <th>Total Cost</th>
-              <th>Scenario</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.length > 0 ? (
-              history.map((h, idx) => (
-                <tr key={h.id || idx}>
-                  <td>{h.timestamp}</td>
-                  <td><b>{h.mode}</b></td>
-                  <td>{h.transfersCount}</td>
-                  <td>{formatMoney(h.totalTransferCost)}</td>
-                  <td><span className="muted">{h.scenarioDescription || 'Normal'}</span></td>
-                </tr>
-              ))
-            ) : (
-              <tr>
-                <td colSpan={5} className="muted" style={{ textAlign: 'center' }}>
-                  No optimization runs recorded yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </DataPanel>
+      <DataTable
+        columns={columns}
+        data={decisionHistory}
+        defaultPageSize={5}
+        searchPlaceholder="Search history by mode or scenario..."
+        emptyMessage="No historical optimization runs recorded."
+      />
     </div>
   );
 }

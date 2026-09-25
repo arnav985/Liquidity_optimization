@@ -1,98 +1,168 @@
 import React, { useEffect, useState } from 'react';
 import TopHeader from '../components/TopHeader';
-import DataPanel from '../components/DataPanel';
-import { runOptimization } from '../services/optimizationService';
-import { formatMoney } from '../utils/formatters';
+import LpModelBuilder from '../components/simplex/LpModelBuilder';
+import OptimizationResultHero from '../components/simplex/OptimizationResultHero';
+import XaiExplanationPanel from '../components/simplex/XaiExplanationPanel';
+import VisualizationSection from '../components/simplex/VisualizationSection';
+import {
+  solveSimplex,
+  getDemoModels,
+  solveDemoModel,
+} from '../services/simplexService';
+import { fetchOptimizationExplanation } from '../services/xaiService';
+import { Play, RotateCw, CheckCircle2, HelpCircle } from 'lucide-react';
 
 export default function OptimizationPage() {
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [demoModels, setDemoModels] = useState([]);
+  const [lpModel, setLpModel] = useState(null);
+  const [simplexSolution, setSimplexSolution] = useState(null);
+  const [xaiData, setXaiData] = useState(null);
+  const [simplexLoading, setSimplexLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
-  const handleExecute = async () => {
+  const loadDemoModelsAndAutoSolve = async () => {
     try {
-      setLoading(true);
-      const res = await runOptimization();
-      setResult(res);
+      setSimplexLoading(true);
+      setErrorMessage('');
+      const models = await getDemoModels();
+      setDemoModels(models);
+
+      if (models && models.length > 0) {
+        const defaultDemo = models[0];
+        setLpModel(defaultDemo);
+        const sol = await solveDemoModel(defaultDemo.id);
+        setSimplexSolution(sol);
+        const xai = await fetchOptimizationExplanation(sol, defaultDemo);
+        setXaiData(xai);
+      }
     } catch (err) {
-      console.error('Optimization execution failed:', err);
+      console.error('Failed to load demo models:', err);
+      setErrorMessage('Could not load demo models from backend.');
     } finally {
-      setLoading(false);
+      setSimplexLoading(false);
+    }
+  };
+
+  const handleSelectDemoModel = async (selectedModel) => {
+    try {
+      setSimplexLoading(true);
+      setErrorMessage('');
+      setLpModel(selectedModel);
+      const sol = await solveDemoModel(selectedModel.id);
+      setSimplexSolution(sol);
+      const xai = await fetchOptimizationExplanation(sol, selectedModel);
+      setXaiData(xai);
+    } catch (err) {
+      console.error('Failed to solve selected demo model:', err);
+      setErrorMessage('Failed to solve selected model.');
+    } finally {
+      setSimplexLoading(false);
+    }
+  };
+
+  const handleSolveSimplex = async (modelToSolve = lpModel) => {
+    if (!modelToSolve) return;
+    if (modelToSolve.variables && modelToSolve.variables.length > 3) {
+      setErrorMessage('Simplex Visualization supports a maximum of 3 decision variables.');
+      return;
+    }
+
+    try {
+      setSimplexLoading(true);
+      setErrorMessage('');
+      const sol = await solveSimplex(modelToSolve);
+      setSimplexSolution(sol);
+      const xai = await fetchOptimizationExplanation(sol, modelToSolve);
+      setXaiData(xai);
+    } catch (err) {
+      console.error('Simplex solve failed:', err);
+      setErrorMessage(err.response?.data?.error || 'Simplex solver failed to execute.');
+    } finally {
+      setSimplexLoading(false);
     }
   };
 
   useEffect(() => {
-    handleExecute();
+    loadDemoModelsAndAutoSolve();
   }, []);
 
   return (
-    <div>
-      <TopHeader title="Optimization Center" onRefresh={handleExecute} />
+    <div style={{ display: 'grid', gap: '20px' }}>
+      <TopHeader
+        title="Optimization Center"
+        subtitle="Treasury Portfolio Optimization & Capital Allocation Workstation"
+        onRefresh={loadDemoModelsAndAutoSolve}
+      />
 
-      <DataPanel
-        title="Optimization Model Execution"
-        subtitle={result ? `Execution Mode: ${result.mode}` : 'Not executed'}
-        action={
-          <button onClick={handleExecute} disabled={loading}>
-            {loading ? 'Running...' : 'Execute Model'}
-          </button>
-        }
-      >
-        <p className="muted">
-          The Spring Boot backend delegates optimization to the isolated <code>OptimizationService</code> abstraction.
-          Currently operating in <code>LOCAL_DEMO</code> mode.
-        </p>
+      {/* 1. INPUT SECTION (Decision Variables & Constraints CRUD) */}
+      <LpModelBuilder
+        model={lpModel}
+        setModel={setLpModel}
+        onSolve={() => handleSolveSimplex(lpModel)}
+        demoModels={demoModels}
+        onSelectDemoModel={handleSelectDemoModel}
+        loading={simplexLoading}
+      />
 
-        {result && (
-          <>
-            <h3>Transfer Recommendations</h3>
-            {result.recommendations && result.recommendations.length > 0 ? (
-              result.recommendations.map((r, idx) => (
-                <div key={idx} className="recommendation">
-                  <b>{r.from} → {r.to}</b>
-                  <br />
-                  Amount: <b>{formatMoney(r.amount)}</b> | Cost: {formatMoney(r.cost)}
-                  <br />
-                  <span className="muted">{r.reason}</span>
-                </div>
-              ))
-            ) : (
-              <p>No transfers required.</p>
-            )}
+      {/* 2. SOLVER ACTION & LOADING STATE */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0f172a', padding: '14px 20px', borderRadius: '8px', color: '#ffffff' }}>
+        <div>
+          <b style={{ fontSize: '14px', display: 'block', color: '#ffffff' }}>
+            {simplexLoading ? 'Solving Linear Programming Model...' : 'Ready to Optimize'}
+          </b>
+          <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+            {simplexLoading
+              ? 'Formulating matrix constraints → Executing Simplex algorithm → Computing optimal vertex'
+              : 'Modify decision variables and constraints above, then run optimization solver.'}
+          </span>
+        </div>
 
-            <p style={{ marginTop: '12px' }}>
-              <b>Total Transfer Cost:</b> {formatMoney(result.totalTransferCost || 0)}
-            </p>
+        <button
+          onClick={() => handleSolveSimplex(lpModel)}
+          disabled={simplexLoading}
+          style={{
+            padding: '10px 20px',
+            fontSize: '13px',
+            fontWeight: 700,
+            background: '#2563eb',
+            borderColor: '#1d4ed8',
+            color: '#ffffff',
+          }}
+        >
+          {simplexLoading ? (
+            <>
+              <RotateCw size={14} className="animate-spin" />
+              <span>SOLVING...</span>
+            </>
+          ) : (
+            <>
+              <Play size={14} />
+              <span>RUN OPTIMIZATION</span>
+            </>
+          )}
+        </button>
+      </div>
 
-            <h3>Constraint Evaluation</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>Code</th>
-                  <th>Constraint Name</th>
-                  <th>Value</th>
-                  <th>Limit</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(result.evaluatedConstraints || []).map((c) => (
-                  <tr key={c.code}>
-                    <td>{c.code}</td>
-                    <td>{c.name}</td>
-                    <td>{c.sampleValue}</td>
-                    <td>{c.operator} {c.limit} {c.unit || ''}</td>
-                    <td>
-                      <span className={`pill ${c.status === 'PASS' ? 'pass' : 'breach'}`}>
-                        {c.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </DataPanel>
+      {errorMessage && (
+        <div style={{ padding: '12px', background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', borderRadius: '6px', fontSize: '13px' }}>
+          ⚠️ {errorMessage}
+        </div>
+      )}
+
+      {/* 3. OPTIMIZATION RESULT HERO */}
+      {simplexSolution ? (
+        <OptimizationResultHero solution={simplexSolution} />
+      ) : (
+        <div style={{ padding: '24px', background: '#ffffff', border: '1px dashed #cbd5e1', borderRadius: '8px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+          No optimization result yet. Click <b>RUN OPTIMIZATION</b> above to compute solution.
+        </div>
+      )}
+
+      {/* 4. WHY THIS RESULT? (XAI EXPLANATION) */}
+      <XaiExplanationPanel solution={simplexSolution} model={lpModel} xaiData={xaiData} />
+
+      {/* 5. VISUALIZATION (Single focused graph at a time) */}
+      <VisualizationSection solution={simplexSolution} model={lpModel} />
     </div>
   );
 }

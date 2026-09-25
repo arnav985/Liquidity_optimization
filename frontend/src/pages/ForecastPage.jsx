@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import TopHeader from '../components/TopHeader';
 import DataPanel from '../components/DataPanel';
-import { getForecast } from '../services/forecastService';
+import DataTable from '../components/common/DataTable';
+import { useTreasury } from '../context/TreasuryContext';
+import { formatMoney } from '../utils/formatters';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -17,40 +19,23 @@ import { Line } from 'react-chartjs-2';
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Title, Tooltip, Legend);
 
 export default function ForecastPage() {
-  const [forecast, setForecast] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchForecast = async () => {
-    try {
-      setLoading(true);
-      const res = await getForecast();
-      setForecast(res.forecast || []);
-    } catch (err) {
-      console.error('Failed to fetch forecast:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchForecast();
-  }, []);
+  const { forecast, refreshAll } = useTreasury();
 
   const chartData = {
     labels: forecast.map((x) => x.day),
     datasets: [
       {
-        label: 'Projected Liquidity',
+        label: 'Projected Total Liquidity (Cr)',
         data: forecast.map((x) => x.projected),
-        borderColor: '#1e5aa8',
-        backgroundColor: 'rgba(30, 90, 168, 0.1)',
+        borderColor: '#0f172a',
+        backgroundColor: 'rgba(15, 23, 42, 0.08)',
         tension: 0.25,
         fill: true,
       },
       {
-        label: 'Minimum Buffer',
+        label: 'Required Minimum Buffer (Cr)',
         data: forecast.map((x) => x.minimum),
-        borderColor: '#c0392b',
+        borderColor: '#dc2626',
         borderDash: [5, 5],
         tension: 0,
       },
@@ -63,21 +48,81 @@ export default function ForecastPage() {
     plugins: {
       legend: { position: 'top' },
     },
+    scales: {
+      y: { beginAtZero: false },
+    },
   };
+
+  const columns = [
+    {
+      key: 'day',
+      title: 'Forecast Period',
+      sortable: true,
+      render: (row) => <b>{row.day}</b>,
+    },
+    {
+      key: 'projected',
+      title: 'Projected Liquidity Position',
+      sortable: true,
+      align: 'right',
+      render: (row) => formatMoney(row.projected),
+    },
+    {
+      key: 'minimum',
+      title: 'Required Policy Minimum',
+      sortable: true,
+      align: 'right',
+      render: (row) => formatMoney(row.minimum),
+    },
+    {
+      key: 'variance',
+      title: 'Projected Surplus',
+      sortable: true,
+      align: 'right',
+      render: (row) => {
+        const diff = row.projected - row.minimum;
+        const isSurplus = diff >= 0;
+        return <b style={{ color: isSurplus ? '#059669' : '#dc2626' }}>{formatMoney(diff)}</b>;
+      },
+    },
+    {
+      key: 'status',
+      title: 'Compliance Status',
+      sortable: false,
+      align: 'center',
+      render: (row) => {
+        const isOk = row.projected >= row.minimum;
+        return (
+          <span className={`pill ${isOk ? 'safe' : 'deficit'}`}>
+            {isOk ? 'SURPLUS' : 'DEFICIT RISK'}
+          </span>
+        );
+      },
+    },
+  ];
 
   return (
     <div>
-      <TopHeader title="Cash Flow Forecast" onRefresh={fetchForecast} />
+      <TopHeader title="Cash Flow Forecast" subtitle="14-Day Forward Horizon & Projected Buffers" onRefresh={refreshAll} />
 
-      <DataPanel title="14-Day Liquidity Forecast">
-        <div className="chart-container">
-          {forecast.length > 0 ? (
-            <Line data={chartData} options={chartOptions} />
-          ) : (
-            <div className="muted">Loading forecast chart...</div>
-          )}
-        </div>
-      </DataPanel>
+      <div style={{ marginBottom: '20px' }}>
+        <DataPanel title="Projected Liquidity Trajectory" subtitle="14-Day rolling outlook vs minimum policy requirement">
+          <div className="chart-container" style={{ height: '280px' }}>
+            {forecast.length > 0 ? (
+              <Line data={chartData} options={chartOptions} />
+            ) : (
+              <div className="muted">Loading forecast chart...</div>
+            )}
+          </div>
+        </DataPanel>
+      </div>
+
+      <DataTable
+        columns={columns}
+        data={forecast}
+        defaultPageSize={5}
+        searchPlaceholder="Filter period..."
+      />
     </div>
   );
 }

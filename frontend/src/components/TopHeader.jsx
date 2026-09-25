@@ -1,7 +1,7 @@
 import React from 'react';
 import { RefreshCw, Play } from 'lucide-react';
 
-export default function TopHeader({ title, subtitle = 'Spring Boot + React Platform · Simulated Environment', onRefresh, onRunOptimization }) {
+export default function TopHeader({ title, subtitle = 'Institutional Liquidity & Capital Management', onRefresh, onRunOptimization }) {
   return (
     <div className="top">
       <div>

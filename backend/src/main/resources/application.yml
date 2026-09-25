@@ -13,8 +13,8 @@ spring:
 
 clerk:
   secret-key: ${CLERK_SECRET_KEY:}
-  publishable-key: ${CLERK_PUBLISHABLE_KEY:}
-  jwks-url: ${CLERK_JWKS_URL:}
+  issuer-uri: ${CLERK_ISSUER_URI:https://dominant-piranha-9281.clerk.accounts.dev}
+  jwks-url: ${CLERK_JWKS_URL:https://dominant-piranha-9281.clerk.accounts.dev/.well-known/jwks.json}
 
 logging:
   level:
