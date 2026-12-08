@@ -1,5 +1,7 @@
 package com.liquidex.controller;
 
+import com.liquidex.dto.HighsOptimizationRequestDto;
+import com.liquidex.dto.HighsOptimizationResultDto;
 import com.liquidex.dto.OptimizationRequestDto;
 import com.liquidex.dto.OptimizationResultDto;
 import com.liquidex.dto.ScenarioDto;
@@ -7,6 +9,7 @@ import com.liquidex.model.ConstraintDocument;
 import com.liquidex.optimization.OptimizationService;
 import com.liquidex.service.ConstraintService;
 import com.liquidex.service.DecisionHistoryService;
+import com.liquidex.service.HighsOptimizationClientService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,11 +25,16 @@ public class OptimizationController {
     private final OptimizationService optimizationService;
     private final ConstraintService constraintService;
     private final DecisionHistoryService decisionHistoryService;
+    private final HighsOptimizationClientService highsClientService;
 
-    public OptimizationController(OptimizationService optimizationService, ConstraintService constraintService, DecisionHistoryService decisionHistoryService) {
+    public OptimizationController(OptimizationService optimizationService, 
+                                ConstraintService constraintService, 
+                                DecisionHistoryService decisionHistoryService,
+                                HighsOptimizationClientService highsClientService) {
         this.optimizationService = optimizationService;
         this.constraintService = constraintService;
         this.decisionHistoryService = decisionHistoryService;
+        this.highsClientService = highsClientService;
     }
 
     @PostMapping
@@ -43,4 +51,11 @@ public class OptimizationController {
 
         return ResponseEntity.ok(result);
     }
+
+    @PostMapping("/highs")
+    public ResponseEntity<HighsOptimizationResultDto> optimizeHighs(@RequestBody HighsOptimizationRequestDto request) {
+        HighsOptimizationResultDto result = highsClientService.solveWithHighs(request);
+        return ResponseEntity.ok(result);
+    }
 }
+
